@@ -80,7 +80,8 @@ assert_scores <- function(scores) {
 #'
 #' This is done so that functions like [get_forecast_unit()] or
 #' [summarise_scores()] can still identify which columns are part of the
-#' forecast unit and which hold a score.
+#' observation unit (=forecast unit in the univariate case) and which hold a
+#' score.
 #'
 #' `get_metrics()` accesses and returns the `metrics` attribute. If there is no
 #' attribute, the function will return `NULL` (or, if `error = TRUE` will

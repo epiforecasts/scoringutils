@@ -67,9 +67,7 @@ The corresponding multivariate forecast would similarly specify a predictive dis
 
 Let's just assume that our samples were draws from a multivariate distribution all along (we just treated them as independent for the univariate case).
 
-To tell `scoringutils` that we want to treat these as a multivariate forecast, we need to specify the grouping. Analogously to the forecast unit (see `?get_forecast_unit`), the grouping is the set of columns that are constant within a multivariate forecast. The group is determined by a unique combination of the values of the columns specified in the grouping vector.
-
-The grouping variable is set analogously to the forecast unit: by listing all columns that, together, uniquely define a single group - meaning that a unique combination of values in those columns is associated with a single group. You may, however, find it more intuitive to group "across" certain columns. You can do this using `setdiff()` and `get_forecast_unit()`. For example, if you want to make all forecasts for the same location part of the same group, you could do something like `grouping = setdiff(get_forecast_unit(data, "location"))`.
+To tell `scoringutils` that we want to treat these as a multivariate forecast, we need to specify the grouping. The grouping is set analogously to unit of a single observation (which, in the univariate case, coincides with the unit of a single forecast, see `?get_forecast_unit()`): by listing all columns that, together, uniquely define a single group. This means that a unique combination of values in those columns is associated with a single group (and implies that within a single group/multivariate forecast, the values in those columns are constant). You may, however, find it more intuitive to group "across" certain columns. You can do this using `setdiff()` and `get_forecast_unit()`. For example, if you want to make all forecasts for the same location part of the same group, you could do something like `grouping = setdiff(get_forecast_unit(data, "location"))`.
 
 ```{r}
 forecast_unit <- get_forecast_unit(example_univ_multi)

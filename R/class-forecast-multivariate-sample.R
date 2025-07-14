@@ -36,14 +36,17 @@ as_forecast_multivariate_sample <- function(data, ...) {
 #' @param sample_id (optional) Name of the column in `data` that contains the
 #'   sample id. This column will be renamed to "sample_id".
 #' @param by Character vector with the names of the columns that define the
-#' grouping. The grouping variable is set analogously to the forecast unit: by
-#' listing all columns that, together, uniquely define a single group - meaning
-#' that a unique combination of values in those columns is associated with a
-#' single group. You may, however, find it more intuitive to group "across"
-#' certain columns. You can do this using [setdiff()] and [get_forecast_unit()].
-#' For example, if you want to make all forecasts for the same location part of
-#' the same group, you could do something like
-#' `by = setdiff(get_forecast_unit(data, "location"))`.
+#'   grouping. The grouping is set analogously to unit of a single observation
+#'   (which, in the univariate case, coincides with the unit of a single
+#'   forecast, see [get_forecast_unit()]): by listing all columns that,
+#'   together, uniquely define a single group. This means that a unique
+#'   combination of values in those columns is associated with a single group
+#'   (and implies that within a single group/multivariate forecast, the values
+#'   in those columns are constant). You may, however, find it more intuitive
+#'   to group "across" certain columns. You can do this using [setdiff()] and
+#'   [get_forecast_unit()]. For example, if you want to make all forecasts for
+#'   the same location part of the same group, you could do something like
+#'   `grouping = setdiff(get_forecast_unit(data, "location"))`.
 #' @export
 #' @importFrom cli cli_warn
 as_forecast_multivariate_sample.default <- function(data,
@@ -78,7 +81,7 @@ assert_forecast.forecast_sample_multivariate <- function(
   forecast <- assert_forecast_generic(forecast, verbose)
 
   # make sure that for every .scoringutils_group_id, the number of samples per
-  # forecast unit is the same
+  # observation unit is the same
   sample_lengths <- as.data.table(forecast)[, .(
     .scoringutils_N = length(sample_id)
   ),

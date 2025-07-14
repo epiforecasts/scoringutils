@@ -9,18 +9,24 @@
 #' The arguments `observed`, `predicted`, etc. make it possible to rename
 #' existing columns of the input data to match the required columns for a
 #' forecast object. Using the argument `forecast_unit`, you can specify
-#' the columns that uniquely identify a single forecast (and thereby removing
-#' other, unneeded columns. See section "Forecast Unit" below for details).
+#' the columns that uniquely identify a single observation (and thereby removing
+#' other, unneeded columns. See section "Observation Unit" below for details).
 #'
 #' @param data A data.frame (or similar) with predicted and observed values.
 #'   See the details section of for additional information
 #'   on the required input format.
 #' @param forecast_unit (optional) Name of the columns in `data` (after
 #'   any renaming of columns) that denote the unit of a
-#'   single forecast. See [get_forecast_unit()] for details.
+#'   single observation. See [get_forecast_unit()] for details. In the case
+#'   of a univariate forecast, where there is one forecast per observation, the
+#'   observation unit coincides with the unit of a single forecast. This is no
+#'   not true in the univariate case, where a single forecast jointly predicts
+#'   multiple observations. We use the term "observation unit", but have kept
+#'   the old argument "forecast_unit" for now.
 #'   If `NULL` (the default), all columns that are not required columns are
-#'   assumed to form the unit of a single forecast. If specified, all columns
-#'   that are not part of the forecast unit (or required columns) will be removed.
+#'   assumed to form the observation unit that uniquely identifies a single
+#'   observation. If specified, all columns that are not part of `forecast_unit`
+#'   (or are internally required or protected columns) will be removed.
 #' @param observed (optional) Name of the column in `data` that contains the
 #'   observed values. This column will be renamed to "observed".
 #' @param predicted (optional) Name of the column in `data` that contains the
@@ -33,17 +39,23 @@ NULL
 
 #' @title Documentation template for forecast types
 #'
-#' @details # Forecast unit
+#' @details # Observation unit
 #'
 #' In order to score forecasts, `scoringutils` needs to know which of the rows
-#' of the data belong together and jointly form a single forecasts. This is
-#' easy e.g. for point forecast, where there is one row per forecast. For
+#' of the data belong together and are linked to which observation. This is
+#' easy e.g. for point forecast, where there is one row per observation. For
 #' quantile or sample-based forecasts, however, there are multiple rows that
-#' belong to a single forecast.
+#' jointly take part in predicting a single observation.
 #'
-#' The *forecast unit* or *unit of a single forecast* is then described by the
-#' combination of columns that uniquely identify a single forecast.
-#' For example, we could have forecasts made by different models in various
+#' In the univariate case, where there is one forecast per observation,
+#' the unit of a single observation coincides with the unit of a single
+#' forecast. For univariate forecasts, the terms "forecast unit" and
+#' "observation unit" can be used interchangeably. For multivariate forecasts,
+#' a single forecast jointly predicts multiple observations.
+#'
+#' The *unit of a single observation* is described by the
+#' combination of columns that uniquely identify a single observation.
+#' For example, if we made by different models in various
 #' locations at different time points, each for several weeks into the future.
 #' The forecast unit could then be described as
 #' `forecast_unit = c("model", "location", "forecast_date", "forecast_horizon")`.

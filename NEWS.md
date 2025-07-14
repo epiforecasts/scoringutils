@@ -1,5 +1,7 @@
 # scoringutils (development version)
 
+- We introduced scoring for multivariate forecasts.
+
 # scoringutils 2.1.1
 
 - The package now depends on R version at least 4.1.0 as a result of downstream dependencies.

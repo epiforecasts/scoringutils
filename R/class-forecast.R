@@ -97,7 +97,7 @@ assert_forecast.default <- function(
 #' forecast type. The function
 #' - asserts that the forecast is a data.table which has columns `observed` and
 #' `predicted`
-#' - checks the forecast type and forecast unit
+#' - checks the forecast type and observation unit
 #' - checks there are no duplicate forecasts
 #' - if appropriate, checks the number of samples / quantiles is the same
 #' for all forecasts.
@@ -401,7 +401,7 @@ tail.forecast <- function(x, ...) {
 #' @description
 #' This function prints information about a forecast object,
 #' including "Forecast type", "Score columns",
-#' "Forecast unit".
+#' "Observation unit".
 #'
 #' @param x A forecast object
 #' @param ... Additional arguments for [print()].
@@ -443,13 +443,13 @@ print.forecast <- function(x, ...) {
   if (inherits(forecast_unit, "try-error")) {
     cli_inform(
       c(
-        "!" = "Could not determine forecast unit." #nolint
+        "!" = "Could not determine observation unit." #nolint
       )
     )
   } else {
     cli_text(
       col_blue(
-        "Forecast unit:"
+        "Observation unit:"
       )
     )
     cli_text(
