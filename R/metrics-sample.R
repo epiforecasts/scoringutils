@@ -586,8 +586,8 @@ pit_histogram_sample <- function(observed,
     } else {
       f_bar <- function(u) {
         f <- fcase(
+          u >= p_x & u > 0, 1,
           u <= p_xm1, 0,
-          u >= p_x, 1,
           default = (u - p_xm1) / (p_x - p_xm1)
         )
         mean(f)
