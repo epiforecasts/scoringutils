@@ -395,6 +395,25 @@ test_that("pit_histogram_sample() throws an error if inputs are wrong", {
   )
 })
 
+test_that("pit_histogram_sample() retains integer observations outside sample range", {
+  predicted <- matrix(rep(1:10, 4), nrow = 4, byrow = TRUE)
+  quantiles <- seq(0, 1, by = 0.25)
+
+  above <- pit_histogram_sample(rep(20, 4), predicted, quantiles = quantiles)
+  expect_equal(above, c(0, 0, 0, 4))
+
+  below <- pit_histogram_sample(rep(0, 4), predicted, quantiles = quantiles)
+  expect_equal(below, c(4, 0, 0, 0))
+
+  mixed <- pit_histogram_sample(c(0, 20, 0, 20), predicted, quantiles = quantiles)
+  expect_equal(mixed, c(2, 0, 0, 2))
+
+  # Point mass falling on an interior break goes into the left-open bin (q_{j-1}, q_j]
+  predicted_gap <- matrix(rep(c(1L, 5L), 4), nrow = 4, byrow = TRUE)
+  gap <- pit_histogram_sample(rep(3L, 4), predicted_gap, quantiles = quantiles)
+  expect_equal(gap, c(0, 4, 0, 0))
+})
+
 
 # ============================================================================ #
 # logs_sample() integer warning
