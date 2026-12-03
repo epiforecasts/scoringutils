@@ -86,8 +86,8 @@ get_metrics(example_point, select = "ape")
 #> $ape
 #> function (actual, predicted) 
 #> abs(actual - predicted)/abs(actual)
-#> <bytecode: 0x5b70fab70880>
-#> <environment: 0x5b70fab70f80>
+#> <bytecode: 0x6349ff52ed78>
+#> <environment: 0x6349ff52f478>
 #> 
 
 set.seed(123)
