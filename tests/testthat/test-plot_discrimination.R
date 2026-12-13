@@ -9,6 +9,10 @@ test_that("plot_discrimination() works with density type", {
   p <- plot_discrimination(forecast_binary, type = "density")
   expect_s3_class(p, "ggplot")
   skip_on_cran()
+  skip_if(
+    getRversion() < "4.4.0",
+    "stats::density() computes its grid differently before R 4.4.0"
+  )
   vdiffr::expect_doppelganger("plot_discrimination_density", p)
 })
 
