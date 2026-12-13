@@ -1,6 +1,6 @@
 # scoringutils (development version)
 
-Sam Abbott has taken over as maintainer of scoringutils from Nikos Bosse.
+Sam Abbott has taken over as maintainer of scoringutils from Nikos Bosse (#1285).
 
 ## Internal changes
 
