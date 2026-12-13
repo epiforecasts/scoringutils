@@ -1,6 +1,8 @@
 # scoringutils (development version)
 
-scoringutils now requires R 4.2 or later. Its dependency ggplot2 relies on S7, which no longer supports R 4.1, so the package could not be installed on R 4.1 without pinning an old ggplot2.
+## Breaking changes
+
+- scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
 
 ## Internal changes
 
