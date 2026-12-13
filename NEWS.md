@@ -1,5 +1,7 @@
 # scoringutils (development version)
 
+Sam Abbott has taken over as maintainer of scoringutils from Nikos Bosse.
+
 ## Internal changes
 
 - Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
