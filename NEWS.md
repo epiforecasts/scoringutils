@@ -1,5 +1,7 @@
 # scoringutils (development version)
 
+scoringutils now requires R 4.2 or later. Its dependency ggplot2 relies on S7, which no longer supports R 4.1, so the package could not be installed on R 4.1 without pinning an old ggplot2.
+
 ## Internal changes
 
 - Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
