@@ -2,6 +2,10 @@
 
 Sam Abbott has taken over as maintainer of scoringutils from Nikos Bosse (#1285).
 
+## Breaking changes
+
+- scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
+
 ## Internal changes
 
 - Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
