@@ -137,7 +137,7 @@ get_metrics(example_quantile, select = "wis")
 #>         return(reformatted$wis)
 #>     }
 #> }
-#> <bytecode: 0x5d4c21d5d320>
+#> <bytecode: 0x5fba9d575048>
 #> <environment: namespace:scoringutils>
 #> 
 ```

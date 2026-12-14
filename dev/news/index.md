@@ -10,6 +10,12 @@
 
 ### Internal changes
 
+- Added tests for the `w` and `w_vs` arguments of
+  [`variogram_score_multivariate()`](https://epiforecasts.io/scoringutils/dev/reference/variogram_score_multivariate.md)
+  and the `w_vs` argument of
+  [`variogram_score_multivariate_point()`](https://epiforecasts.io/scoringutils/dev/reference/variogram_score_multivariate_point.md)
+  ([\#1125](https://github.com/epiforecasts/scoringutils/issues/1125),
+  [\#1245](https://github.com/epiforecasts/scoringutils/issues/1245)).
 - Removed the internal helpers `check_input_binary()` and
   `check_input_point()`
   ([\#939](https://github.com/epiforecasts/scoringutils/issues/939),

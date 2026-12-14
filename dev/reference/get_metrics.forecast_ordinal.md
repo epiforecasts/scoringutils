@@ -70,7 +70,7 @@ get_metrics(example_ordinal)
 #>     logs <- -log(pred_for_observed)
 #>     return(logs)
 #> }
-#> <bytecode: 0x5d4c2907cab8>
+#> <bytecode: 0x5fbaa6e23ae0>
 #> <environment: namespace:scoringutils>
 #> 
 #> $rps
@@ -86,7 +86,7 @@ get_metrics(example_ordinal)
 #>     rps <- rps_probs(as.numeric(observed), ordered_predicted)
 #>     return(rps)
 #> }
-#> <bytecode: 0x5d4c20f67f90>
+#> <bytecode: 0x5fba9c43f428>
 #> <environment: namespace:scoringutils>
 #> 
 ```

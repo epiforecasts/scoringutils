@@ -45,7 +45,7 @@ select_metrics(
 #>     brierscore <- (observed - predicted)^2
 #>     return(brierscore)
 #> }
-#> <bytecode: 0x5d4c1f6e3410>
+#> <bytecode: 0x5fba9c487118>
 #> <environment: namespace:scoringutils>
 #> 
 select_metrics(
@@ -60,7 +60,7 @@ select_metrics(
 #>     brierscore <- (observed - predicted)^2
 #>     return(brierscore)
 #> }
-#> <bytecode: 0x5d4c1f6e3410>
+#> <bytecode: 0x5fba9c487118>
 #> <environment: namespace:scoringutils>
 #> 
 ```
