@@ -67,7 +67,7 @@ get_metrics(example_nominal)
 #>     logs <- -log(pred_for_observed)
 #>     return(logs)
 #> }
-#> <bytecode: 0x634a01698fd8>
+#> <bytecode: 0x5d4c2907cab8>
 #> <environment: namespace:scoringutils>
 #> 
 ```
