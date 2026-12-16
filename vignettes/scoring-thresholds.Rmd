@@ -1,0 +1,736 @@
+---
+title: "Evaluating forecasts against thresholds"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Evaluating forecasts against thresholds}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r}
+#| include: false
+
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 3.5
+)
+```
+
+```{r}
+#| label: setup
+#| message: false
+
+library(scoringutils)
+library(data.table)
+library(ggplot2)
+```
+
+Public health questions often treat forecasts as providing binary information about a target (e.g. "are we likely to exceed capacity?", "are we at the start of an increasing epidemic?", "when will we see the peak?").
+In contrast, most of our existing work on forecast evaluation evaluates continuous information ("how close is the full predictive distribution to the target?").
+This is less direct and may even miss the point entirely.
+
+There is a spectrum of approaches between a binary logic ("match or no match?")
+and our current equally-weighted-continuous approach.
+We have been exploring this from the perspective of the forecast with multivariate scores by introducing the variogram and energy scores.
+
+If we take this more nuanced approach to the target as well, we could look at moving from one threshold to several ranked or weighted thresholds, and from thresholds on values to thresholds in time.
+Two special cases of thresholds we often care about are: direction ("did we correctly predict it going up", where the threshold is the latest observed value and the target is being above it), and turning points ("did we get the peak", where the target is a change in direction and the threshold is a point in time).
+
+# Context
+
+Can't go wrong with starting too simply (in my opinion) so here goes.
+A threshold is a single value selected from any possible value in the target time-series.
+This might be a fixed absolute value, or a value that is relative to another, such as a past value or a known reference.
+A simple threshold-based score then evaluates whether a forecast correctly predicted "above" the threshold, regardless of whatever else the forecast was doing.
+We can also specify more interesting thresholds, for example giving greater weight in the region of a particular target value.
+
+The simplest case for a proper score of a threshold is a binary outcome scored with the Brier score.
+This then generalises through the ranked probability score to the threshold-weighted CRPS.
+I've suggested a few different types of target thresholds below, with what kind of data on the forecast and the target we would need in order to evaluate against them.
+
+Note that in any case we should always specify the target threshold (and any reference value) in advance, at the time the forecast is produced, to avoid impropriety and hindsight bias.
+
+  | Level                   | Example target                                    | Threshold value(s)                | Forecast type                                            | Forecast output                  | Target data                                             | Score                                                  |
+  | -----------             | -----------                                       | -----------                       | -----------                                              | -----------                      | -----------                                             | -----------                                            |
+  | 1\. Fixed threshold     | above 1,000                                       | fixed: c = 1,000                  | sample                                                   | P(X \> c)                        | observed value                                          | Brier                                                  |
+  | 2\. Relative threshold  | up: higher than the latest week                   | relative: reference value r       | sample                                                   | P(X \> r)                        | observed value, reference value                         | Brier                                                  |
+  | 3\. Several thresholds  | down / stable / up (within 10%); or 200-700       | fixed or relative: several values | sample                                                   | P(X in each band)                | observed value; reference value if relative             | RPS (Brier summed over thresholds)                     |
+  | 4\. Weighted thresholds | up, without choosing 10%: emphasise values near r | every value z, weighted w(z)      | sample                                                   | full predictive distribution     | observed value; reference value if weights are relative | twCRPS (Brier integrated over z, weighted)             |
+  | 5\. Thresholds in time  | turned by week k?                                 | weeks k = 1 ... H                 | multivariate sample: trajectories linked across horizons | P(turned by week k), k = 1 ... H | observed series before and after the forecast date      | RPS on timing (CRPS of time to turn); weighted: twCRPS |
+
+```{=html}
+<!--
+Key identity, with plain English:
+- CRPS(F, y) = integral over z of (F(z) - 1{y <= z})^2 dz
+- in words: the Brier score for "y <= z", added up over every possible threshold value z
+- plain CRPS = level 4 with equal weight on every threshold value
+- a single Brier score = one slice of the CRPS
+- level 5 = the same identity applied to time instead of value
+-->
+```
+
+```{r}
+#| label: threshold-figure
+#| echo: false
+#| fig-height: 6.5
+#| fig-cap: >-
+#|   One-week-ahead forecast of weekly COVID-19 cases in Germany from the EuroCOVIDhub-ensemble, made on 2021-07-05.
+#|   A: the 40 forecast values (bars), the observed value (solid line) and the threshold value
+#|   for the target "up" (dotted line), which is the reference value: the latest observed week.
+#|   B: the forecast values as a cumulative distribution (solid) and the observed value as a step (dashed).
+#|   C: the squared gap between the two curves in B at each possible threshold value.
+#|   The total shaded area is the CRPS; the dark area is the threshold-weighted CRPS with weight 1
+#|   inside the grey band (reference value plus or minus 20%); the point is the Brier score for an increase.
+
+# Three panels sharing the value axis z.
+# A: forecast values (histogram), observed value (solid) and threshold value
+#    (dotted).
+# B: forecast CDF (black step) against the observed value's step function (grey
+#    dashed); the vertical gap at any z is one Brier score.
+# C: the squared gap at every z. Total area = CRPS; dark area inside the band
+#    = twCRPS with w(z) = 1 in the band; point at the threshold value = direction
+#    Brier score. Greyscale; panels and direct labels instead of a legend.
+example_data <- as.data.table(example_sample_continuous)
+example_series <- unique(example_data[
+  location == "DE" & target_type == "Cases" & !is.na(observed),
+  .(target_end_date, observed)
+])
+example_forecast <- example_data[
+  model == "EuroCOVIDhub-ensemble" & location == "DE" &
+    target_type == "Cases" & horizon == 1 & forecast_date == "2021-07-05"
+]
+y <- example_forecast$observed[1]
+r <- example_series[
+  target_end_date == example_forecast$forecast_date[1] - 2, observed
+]
+band <- r * c(0.8, 1.2)
+
+forecast_cdf <- ecdf(example_forecast$predicted)
+z <- seq(0, 2 * r, length.out = 2000)
+curves <- data.table(
+  z = z,
+  forecast = forecast_cdf(z),
+  observed = as.numeric(z >= y)
+)
+curves[, gap := (forecast - observed)^2]
+curves[, in_band := z >= band[1] & z <= band[2]]
+
+panel_a <- "A. Forecast, observed and threshold values"
+panel_b <- "B. Forecast and observed values as cumulative distributions"
+panel_c <- "C. Squared gap at each possible threshold value"
+panels <- c(panel_a, panel_b, panel_c)
+in_panel <- function(panel) factor(panel, levels = panels)
+
+forecast_samples <- example_forecast[, .(z = predicted, panel = in_panel(panel_a))]
+observed_line <- data.table(z = y, panel = in_panel(panel_a))
+cdf_lines <- melt(
+  curves[, .(z, forecast, observed)],
+  id.vars = "z", variable.name = "curve", value.name = "value"
+)[, panel := in_panel(panel_b)]
+gap_area <- curves[, .(z, gap, in_band, panel = in_panel(panel_c))]
+band_rect <- data.table(xmin = band[1], xmax = band[2], panel = in_panel(panel_c))
+brier_point <- data.table(
+  z = r, gap = (forecast_cdf(r) - as.numeric(r >= y))^2,
+  panel = in_panel(panel_c)
+)
+
+labels <- data.table(
+  z = c(
+    0.29 * r, 1.03 * y, 1.02 * r,
+    0.62 * r, 1.02 * y, 1.02 * r,
+    1.03 * y, 0.97 * r
+  ),
+  value = c(
+    3, 5, 5.6,
+    0.45, 0.5, 0.3,
+    0.65, 0.6
+  ),
+  text = c(
+    "forecast values", "observed value", "threshold value\n= reference value\n(latest week)",
+    "forecast", "observed",
+    sprintf("gap at threshold value = %.2f", forecast_cdf(r)),
+    "CRPS = all shaded area",
+    sprintf("Brier for direction = %.2f", brier_point$gap)
+  ),
+  hjust = c(1, 0, 0, 1, 0, 0, 0, 1),
+  panel = in_panel(c(rep(panel_a, 3), rep(panel_b, 3), rep(panel_c, 2)))
+)
+twcrps_label <- data.table(
+  z = 1.1 * r, value = 0.2, text = "twCRPS =\ndark area",
+  panel = in_panel(panel_c)
+)
+
+ggplot() +
+  geom_rect(
+    data = band_rect,
+    aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+    fill = "#f0f0f0"
+  ) +
+  geom_vline(xintercept = r, linetype = "dotted", colour = "#7f7f7f") +
+  geom_histogram(
+    data = forecast_samples, aes(x = z),
+    binwidth = r / 10, boundary = 0, fill = "#d4d4d4", colour = "white"
+  ) +
+  geom_vline(data = observed_line, aes(xintercept = z), colour = "#1a1a1a") +
+  geom_step(
+    data = cdf_lines,
+    aes(x = z, y = value, colour = curve, linetype = curve)
+  ) +
+  geom_area(data = gap_area, aes(x = z, y = gap), fill = "#d4d4d4") +
+  geom_area(
+    data = gap_area[(in_band)], aes(x = z, y = gap), fill = "#7f7f7f"
+  ) +
+  geom_point(data = brier_point, aes(x = z, y = gap), colour = "#1a1a1a") +
+  geom_text(
+    data = labels, aes(x = z, y = value, label = text, hjust = hjust),
+    size = 3, colour = "#1a1a1a", lineheight = 0.9
+  ) +
+  geom_text(
+    data = twcrps_label, aes(x = z, y = value, label = text),
+    size = 3, colour = "white", lineheight = 0.9
+  ) +
+  scale_colour_manual(
+    values = c(forecast = "#1a1a1a", observed = "#7f7f7f"), guide = "none"
+  ) +
+  scale_linetype_manual(
+    values = c(forecast = "solid", observed = "dashed"), guide = "none"
+  ) +
+  scale_x_continuous(
+    labels = function(x) format(x, big.mark = ",", scientific = FALSE)
+  ) +
+  facet_wrap(~panel, ncol = 1, scales = "free_y") +
+  labs(x = "Value", y = NULL) +
+  theme_minimal() +
+  theme(panel.grid.minor = element_blank(), strip.text = element_text(hjust = 0))
+```
+
+Interpretation:
+
+- In this target time-series, cases had been falling; observed value `r format(y, big.mark = ",")` vs reference value `r format(r, big.mark = ",")`, an increase (a turning point).
+
+- Our forecast gave P(increase) = `r round(1 - forecast_cdf(r), 2)`
+
+- Each level of the ladder reads a different part of panel C.
+  One point (levels 1-2), a few points (level 3), a weighted area (level 4), all of it (CRPS)
+
+# Implementation choices
+
+## 1. Where to start?
+
+- score every forecast, including those where the target did not happen
+- forecaster's dilemma (Lerch et al. 2017): scoring only forecasts where the target happened rewards always predicting it
+- conditioning on information known at the forecast date stays proper
+- unobserved outcome (data end before horizon) is NA, not "target did not happen"; drop those forecasts (selection on forecast date)
+
+## 2. Then what?
+
+We apply a transform T to each forecast value and to the observed value, e.g. T(x) = 1{x \> r}.
+
+The score of T(forecast) vs T(observed value) is then proper with respect to the full forecast (Pic et al. (2025)).
+Note this is proper, but not strictly proper, as it's blind to everything outside the target.
+
+There must be the same T on both sides, in one step (a mismatched threshold value or target definition breaks propriety) (c.f. `scoringutils::transform_forecasts()`: one fun applied to observed and predicted).
+
+After transforming, convert to a standard forecast type (binary, ordinal), then `score()` as usual.
+
+## 3. Which reference?
+
+When the threshold is relative to a past time-point, this reference time needs to be selected.
+For the latest time-point, the reference value can just be a rolling join on a lag-1 of the observed values per target series.
+(Note this assumes final data.)
+
+## 4. What weights?
+
+- twCRPS(F, y) = sum or integral of w(z) (F(z) - 1{y \<= z})\^2 (Gneiting and Ranjan 2011)
+- equivalently: CRPS after a "chaining" transform (Allen, Ginsbourger and Ziegel 2023)
+- weights fixed in advance; must not depend on the observed value
+- uses: decision lead time; censoring at the horizon (zero weight beyond H); possibly varying data end
+
+## 5. How do we handle thresholds in time?
+
+- score the week of the next turn as one ordered distribution, not "turn this week?"
+  each week
+- per-week binary: penalises a near miss twice, rewards predicting no turn
+- worked example (H = 4, observed turn in week 3, all probability on one week):
+
+| Forecaster      | Predicts turn in | Per-week Brier  | RPS on timing   | twCRPS, w = 1 for weeks 1-2 |
+| --------------- | ---------------  | --------------- | --------------- | ---------------             |
+| D               | week 3           | 0               | 0               | 0                           |
+| A               | week 2           | 2               | 1               | 1                           |
+| C               | week 1           | 2               | 2               | 2                           |
+| B               | no turn          | 1               | 2               | 0                           |
+
+- RPS on timing = discrete integrated Brier score for survival (Graf et al. 1999)
+- turn rule must be robust to weekly noise; same rule (and any smoothing) on forecasts and observations
+
+# Existing tooling & examples
+
+scoringutils supports binary and ordinal forecasts, but converting sample forecasts to them, and transforming the target data to match, is currently done by hand.
+The examples below show how to evaluate forecasts against thresholds by transforming both the forecast and the observed value, and then scoring with a proper scoring rule, applied to progressively more nuanced target thresholds.
+
+  | Level                    | Supported now            | Needed                                                                   |
+  | ------------------------ | ------------------------ | ------------------------                                                 |
+  | 1                        | by hand (as in Examples) | as_forecast_binary() method for samples; or brier_threshold() metric     |
+  | 2                        | by hand                  | add_reference(); conversion method                                       |
+  | 3                        | by hand                  | as_forecast_ordinal() method for samples                                 |
+  | 4                        | custom metric wrapping scoringRules::twcrps_sample() | twCRPS metric for samples, with weight argument              |
+  | 5                        | no                       | trajectory conversion; weights in rps_ordinal(); example trajectory data |
+
+## Data
+
+We use `example_sample_continuous`, converted to a plain `data.table` so that it can be reshaped freely.
+It holds sample-based forecasts of weekly COVID-19 cases and deaths in four European countries, together with the observed values for every week.
+To keep the example simple we use only one-week-ahead forecasts.
+
+```{r}
+#| label: data
+
+data <- as.data.table(example_sample_continuous)
+samples <- data[!is.na(model) & horizon == 1]
+```
+
+We look the reference up as the most recent observation dated before the forecast date in each target series.
+A rolling join in `data.table` does this: for each forecast date it takes the last observation on or before the join date, and setting the join date to the day before the forecast date makes the match strictly earlier.
+
+```{r}
+#| label: reference
+
+observations <- unique(
+  data[!is.na(observed), .(
+    location, target_type,
+    reference_date = target_end_date, reference = observed
+  )]
+)
+observations[, join_date := reference_date]
+
+references <- unique(samples[, .(location, target_type, forecast_date)])
+references[, join_date := forecast_date - 1]
+references <- observations[
+  references,
+  on = c("location", "target_type", "join_date"),
+  roll = TRUE
+]
+references[, join_date := NULL]
+
+samples <- merge(
+  samples, references,
+  by = c("location", "target_type", "forecast_date")
+)
+
+unique(samples[
+  location == "DE" & target_type == "Cases",
+  .(forecast_date, reference_date, target_end_date, reference, observed)
+])[1:3]
+```
+
+Each forecast is identified by the same columns throughout:
+
+```{r}
+#| label: forecast-unit
+
+forecast_unit <- c(
+  "model", "location", "target_type", "forecast_date", "target_end_date"
+)
+```
+
+## Level 1: fixed threshold
+
+```{r}
+#| label: fixed-threshold
+
+# Fixed threshold: 50 cases per 100,000 population per week, converted to a
+# count per location. Populations are approximate (millions, 2021).
+population <- c(DE = 83.2e6, FR = 67.4e6, GB = 67.1e6, IT = 59.6e6)
+threshold_per_100k <- 50
+
+fixed <- samples[target_type == "Cases"]
+fixed[, threshold := threshold_per_100k * population[location] / 1e5]
+
+binary_fixed <- fixed[
+  , .(predicted = mean(predicted > threshold)),
+  by = c(forecast_unit, "observed", "threshold")
+]
+binary_fixed[, `:=`(
+  observed = factor(
+    observed > threshold,
+    levels = c(FALSE, TRUE),
+    labels = c("not above", "above")
+  ),
+  threshold = NULL
+)]
+binary_fixed <- as_forecast_binary(binary_fixed, forecast_unit = forecast_unit)
+
+scores_fixed <- score(
+  binary_fixed, metrics = get_metrics(binary_fixed, select = "brier_score")
+)
+summarise_scores(scores_fixed, by = "model")
+```
+
+```{=html}
+<!--
+Keywords:
+- target: weekly cases above 50 per 100,000; same threshold value for every forecast
+- threshold value per location: `r paste(names(population), format(round(threshold_per_100k * population / 1e5), big.mark = ","), sep = " ", collapse = "; ")`
+- 50 per 100,000 per week: illustrative; similar to policy thresholds on 7-day incidence in Europe, 2020-21 (TODO: cite one if kept)
+- cases only: no comparable threshold value for deaths
+- share of outcomes above: `r round(100 * mean(as.data.table(binary_fixed)$observed == "above"))`%
+- same code as level 2 with `reference` swapped for `threshold`; only the threshold value changes
+-->
+```
+
+## Level 2: relative threshold (direction)
+
+A probabilistic forecast already implies a probability that the target will be higher than the reference value.
+With samples, that is the share of samples above the reference.
+The target is binary, so the result can be scored as a `forecast_binary`.
+
+```{r}
+#| label: binary
+
+binary <- samples[
+  , .(predicted = mean(predicted > reference)),
+  by = c(forecast_unit, "observed", "reference")
+]
+binary[, `:=`(
+  observed = factor(
+    observed > reference,
+    levels = c(FALSE, TRUE),
+    labels = c("not up", "up")
+  ),
+  reference = NULL
+)]
+binary <- as_forecast_binary(binary, forecast_unit = forecast_unit)
+
+scores_binary <- score(binary, metrics = get_metrics(binary, select = "brier_score"))
+summarise_scores(scores_binary, by = "model")
+```
+
+```{=html}
+<!--
+Keywords:
+- Brier = squared difference between probability and outcome; always 50% scores 0.25; lower is better
+- log score left out: 40 samples, `r round(100 * mean(binary$predicted %in% c(0, 1)))`% of forecasts give P = 0 or 1, so log score infinite when wrong
+- Brier = calibration + discrimination; one plot each
+-->
+```
+
+```{r}
+#| label: discrimination
+#| fig-cap: >-
+#|   Distribution of predicted probability of an increase, by observed outcome and model.
+#|   Bars show the proportion of forecasts within each observed outcome.
+
+plot_discrimination(binary, bins = 10) +
+  facet_wrap(~model, nrow = 1)
+```
+
+```{r}
+#| label: reliability
+#| fig-height: 3
+#| fig-cap: >-
+#|   Reliability diagram for the predicted probability of an increase, one-week-ahead forecasts, by model.
+#|   Points show the observed share of increases in each of five bins of predicted probability,
+#|   plotted at the bin's mean prediction; vertical lines are exact 95% binomial confidence intervals;
+#|   numbers are forecasts per bin.
+#|   The dashed diagonal marks perfect calibration.
+
+# Reliability diagram: x is mean predicted probability per bin, y is observed
+# frequency with exact binomial interval. Greyscale; bin size printed rather
+# than encoded in point area so that small bins are not hidden.
+reliability <- as.data.table(binary)[, .(
+  model,
+  predicted,
+  up = observed == "up",
+  bin = cut(predicted, breaks = seq(0, 1, by = 0.2), include.lowest = TRUE)
+)][, {
+  interval <- binom.test(sum(up), .N)$conf.int
+  .(
+    mean_predicted = mean(predicted),
+    observed_share = mean(up),
+    lower = interval[1],
+    upper = interval[2],
+    n = .N
+  )
+}, by = .(model, bin)]
+
+ggplot(reliability, aes(x = mean_predicted, y = observed_share)) +
+  geom_abline(linetype = "dashed", colour = "#7f7f7f") +
+  geom_linerange(aes(ymin = lower, ymax = upper), colour = "#7f7f7f") +
+  geom_point(colour = "#1a1a1a") +
+  geom_text(
+    aes(
+      label = n,
+      x = mean_predicted + fifelse(mean_predicted > 0.85, -0.08, 0.08)
+    ),
+    size = 2.8, colour = "#1a1a1a"
+  ) +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+  facet_wrap(~model, nrow = 1) +
+  labs(
+    x = "Predicted probability of increase",
+    y = "Observed share of increases"
+  ) +
+  theme_minimal() +
+  theme(panel.grid.minor = element_blank())
+```
+
+```{=html}
+<!--
+Keywords:
+- under 100 forecasts per model; wide intervals; read for a consistent lean, not single bins
+-->
+```
+
+### Point forecasts: hit rate
+
+The simplest version reduces each forecast to its median and checks whether the predicted change has the same sign as the observed change.
+Subtracting the reference value from both `observed` and `predicted` turns the forecast into a forecast of change, so the metric itself only needs to compare signs.
+
+```{r}
+#| label: hit-rate
+
+point <- samples[
+  , .(predicted = median(predicted)),
+  by = c(forecast_unit, "observed", "reference")
+]
+point[, `:=`(
+  observed = observed - reference,
+  predicted = predicted - reference,
+  reference = NULL
+)]
+point <- as_forecast_point(point, forecast_unit = forecast_unit)
+
+direction_hit <- function(observed, predicted) {
+  as.numeric(sign(observed) == sign(predicted))
+}
+
+scores_hit <- score(
+  point,
+  metrics = c(
+    get_metrics(point, select = "ae_point"),
+    direction_hit = direction_hit
+  )
+)
+summarise_scores(scores_hit, by = "model")
+```
+
+```{r}
+#| label: contingency
+#| fig-height: 2.8
+#| fig-cap: >-
+#|   Predicted against observed direction of change for one-week-ahead median forecasts, by model.
+#|   Numbers are counts of forecasts; darker cells hold more forecasts.
+#|   Hits lie on the diagonal from bottom left to top right.
+
+# Tile plot: position encodes the 2x2 cell, grey fill and printed count
+# encode the number of forecasts, so colour is never the only channel.
+direction_labels <- function(change) {
+  factor(sign(change), levels = c(-1, 1), labels = c("down", "up"))
+}
+contingency <- as.data.table(point)[, .(
+  model,
+  predicted_direction = direction_labels(predicted),
+  observed_direction = direction_labels(observed)
+)][, .N, by = .(model, predicted_direction, observed_direction)]
+contingency[, label_colour := fifelse(N > max(N) / 2, "white", "#1a1a1a")]
+
+ggplot(
+  contingency,
+  aes(x = observed_direction, y = predicted_direction, fill = N)
+) +
+  geom_tile(colour = "white") +
+  geom_text(aes(label = N, colour = label_colour), size = 3.5) +
+  scale_fill_gradient(low = "#f0f0f0", high = "#1a1a1a") +
+  scale_colour_identity() +
+  facet_wrap(~model, nrow = 1) +
+  labs(x = "Observed direction", y = "Predicted direction") +
+  theme_minimal() +
+  theme(legend.position = "none", panel.grid = element_blank())
+```
+
+```{=html}
+<!--
+Keywords:
+- not a proper scoring rule: ignores size of change and uncertainty; median can be misreported to gain
+- base rate: `r round(100 * mean(as.data.table(binary)$observed == "not up"))`% of outcomes were falls; always predicting a fall gives a high hit rate (cf. accuracy depends on prevalence)
+- Pesaran and Timmermann (1992) test for the 2x2 table
+-->
+```
+
+## Level 3: several thresholds
+
+```{r}
+#| label: classify
+
+tolerance <- 0.1
+direction_levels <- c("down", "stable", "up")
+
+classify_direction <- function(value, reference, tolerance) {
+  cut(
+    (value - reference) / reference,
+    breaks = c(-Inf, -tolerance, tolerance, Inf),
+    labels = direction_levels,
+    ordered_result = TRUE
+  )
+}
+```
+
+For each forecast we compute the share of samples in each category.
+An ordinal forecast must give a probability for every category, including those with no samples.
+
+```{r}
+#| label: ordinal
+
+ordinal <- samples[
+  , {
+    category <- classify_direction(predicted, reference, tolerance)
+    .(
+      predicted_label = factor(
+        direction_levels, levels = direction_levels, ordered = TRUE
+      ),
+      predicted = as.numeric(table(category)) / length(category)
+    )
+  },
+  by = c(forecast_unit, "observed", "reference")
+]
+ordinal[, `:=`(
+  observed = classify_direction(observed, reference, tolerance),
+  reference = NULL
+)]
+ordinal <- as_forecast_ordinal(ordinal, forecast_unit = forecast_unit)
+
+scores_ordinal <- score(ordinal, metrics = get_metrics(ordinal, select = "rps"))
+summarise_scores(scores_ordinal, by = "model")
+```
+
+```{r}
+#| label: ordinal-outcomes
+
+unique(
+  as.data.table(ordinal)[, c(forecast_unit[-1], "observed"), with = FALSE]
+)[, .N, by = observed]
+```
+
+```{=html}
+<!--
+Keywords:
+- RPS: cumulative predicted vs cumulative outcome; "stable" penalised less than "down" for an observed "up"
+- tolerance ±10% arbitrary; few outcomes stable; choose with volatility in mind
+- level 4 removes the single threshold value
+-->
+```
+
+## Level 4: weighted thresholds
+
+```{r}
+#| label: twcrps
+
+# Transform forecast and observed values to relative change from the
+# reference value. The band "reference value plus or minus 20%" is then the
+# same interval, [-0.2, 0.2], for every forecast, so the weight can be fixed
+# inside the metric. Forecasts with a reference value of zero or below (a
+# negative weekly count from a data revision) are dropped.
+relative_band <- c(-0.2, 0.2)
+
+relative <- samples[reference > 0]
+relative[, `:=`(
+  observed = (observed - reference) / reference,
+  predicted = (predicted - reference) / reference
+)]
+relative <- as_forecast_sample(
+  relative[, c(forecast_unit, "sample_id", "observed", "predicted"), with = FALSE],
+  forecast_unit = forecast_unit
+)
+
+# twCRPS with weight 1 inside the band and 0 outside (Gneiting and Ranjan
+# 2011), from scoringRules.
+twcrps_band <- function(observed, predicted) {
+  scoringRules::twcrps_sample(observed, predicted, a = relative_band[1], b = relative_band[2])
+}
+
+scores_weighted <- score(
+  relative,
+  metrics = list(crps = crps_sample, twcrps = twcrps_band)
+)
+summarise_scores(scores_weighted, by = "model")
+```
+
+```{=html}
+<!--
+Keywords:
+- target: "up", without choosing a single threshold value; every threshold value within 20% of the reference value counts equally
+- transform to relative change on both sides first: the weight then does not depend on the reference value, so it fits a standard metric (observed, predicted)
+- CRPS on relative change = CRPS on the value scale divided by the reference value; comparable across locations and target types
+- twCRPS <= CRPS: the weighted part of the same area (figure, panel C)
+- forecasts dropped (reference value <= 0): `r nrow(unique(samples[reference <= 0, ..forecast_unit]))`
+- band width 20%: arbitrary, as with the 10% tolerance in level 3; fix in advance
+-->
+```
+
+## Level 5: thresholds in time (turning points)
+
+```{=html}
+<!--
+TODO: needs trajectories linked across horizons. Package example data have none:
+example_sample_continuous draws samples independently per target
+(inst/create-example-data.R); example_multivariate_sample groups across
+locations, not horizons. Options: simulate trajectories.
+-->
+```
+
+## Comparing levels
+
+```{r}
+#| label: compare
+
+comparison <- Reduce(
+  function(x, y) merge(x, y, by = "model"),
+  list(
+    summarise_scores(scores_hit, by = "model"),
+    summarise_scores(scores_binary, by = "model"),
+    summarise_scores(scores_ordinal, by = "model"),
+    summarise_scores(scores_weighted, by = "model")
+  )
+)
+comparison
+```
+
+```{=html}
+<!--
+Keywords:
+- UMass-MechBayes deaths only; compare on shared targets with get_pairwise_comparisons()
+-->
+```
+
+# Notes for maintainers
+
+```{=html}
+<!--
+From the directional vignette and issue draft:
+- reference value: column vs lookup rule; data vintage
+- conversion methods vs transform_*() functions
+- quantile input needs CDF interpolation at the threshold value
+- probabilities of 0 and 1: warn (log score)
+- no default tolerance or turn rule
+- ties count as "not above"
+- plots: contingency table and reliability diagram as functions?
+- time-to-event with varying censoring: later
+-->
+```
+
+# References
+
+```{=html}
+<!--
+- Pic R, Dombry C, Naveau P, Taillardat M (2025). ASCMO 11(1):23-58. doi:10.5194/ascmo-11-23-2025
+- Gneiting T, Ranjan R (2011). Comparing density forecasts using threshold- and quantile-weighted scoring rules. JBES.
+- Allen S, Ginsbourger D, Ziegel J (2023). Evaluating forecasts for high-impact events using transformed kernel scores. SIAM/ASA JUQ 11(3):906-940.
+- Lerch S, Thorarinsdottir TL, Ravazzolo F, Gneiting T (2017). Forecaster's dilemma. Statistical Science 32(1).
+- Graf E et al. (1999). Statistics in Medicine 18:2529-2545.
+- Pesaran MH, Timmermann A (1992). JBES 10(4):561-565.
+- Diebold FX, Rudebusch GD (1989). Journal of Business 62(3):369-391.
+TODO: verify page numbers marked from memory (Lerch, Graf, Gneiting and Ranjan)
+-->
+```
