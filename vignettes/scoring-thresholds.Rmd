@@ -56,8 +56,8 @@ Note that in any case we should always specify the target threshold (and any ref
   | -----------             | -----------                                       | -----------                       | -----------                                              | -----------                      | -----------                                             | -----------                                            |
   | 1\. Fixed threshold     | above 1,000                                       | fixed: c = 1,000                  | sample                                                   | P(X \> c)                        | observed value                                          | Brier                                                  |
   | 2\. Relative threshold  | up: higher than the latest week                   | relative: reference value r       | sample                                                   | P(X \> r)                        | observed value, reference value                         | Brier                                                  |
-  | 3\. Several thresholds  | down / stable / up (within 10%); or 200-700       | fixed or relative: several values | sample                                                   | P(X in each band)                | observed value; reference value if relative             | RPS (Brier summed over thresholds)                     |
-  | 4\. Weighted thresholds | up, without choosing 10%: emphasise values near r | every value z, weighted w(z)      | sample                                                   | full predictive distribution     | observed value; reference value if weights are relative | twCRPS (Brier integrated over z, weighted)             |
+  | 3\. Several thresholds  | down / stable / up (within 20%); or 200-700       | fixed or relative: several values | sample                                                   | P(X in each band)                | observed value; reference value if relative             | RPS (Brier summed over thresholds)                     |
+  | 4\. Weighted thresholds | up, without choosing 20%: emphasise values near r | every value z, weighted w(z)      | sample                                                   | full predictive distribution     | observed value; reference value if weights are relative | twCRPS (Brier integrated over z, weighted)             |
   | 5\. Thresholds in time  | turned by week k?                                 | weeks k = 1 ... H                 | multivariate sample: trajectories linked across horizons | P(turned by week k), k = 1 ... H | observed series before and after the forecast date      | RPS on timing (CRPS of time to turn); weighted: twCRPS |
 
 ```{=html}
@@ -280,6 +280,22 @@ After transforming, convert to a standard forecast type (binary, ordinal), then 
 When the threshold is relative to a past time-point, this reference time needs to be selected.
 For the latest time-point, the reference value can just be a rolling join on a lag-1 of the observed values per target series.
 (Note this assumes final data.)
+
+```{=html}
+<!--
+Keywords: fixed or moving reference
+- fixed reference: one reference time per forecast date, shared by all horizons (latest observed week at the forecast date; used in the examples below)
+  - FluSight rate change: week ending one week before the reference date
+  - question answered: "change since now?"; grows with horizon
+- moving reference: fixed lag before each target date
+  - UKHSA, winter 2024/25: 7-day mean on the target date vs 7-day mean 14 days earlier, ±20%
+  - question answered: "change over the last k days?"; same meaning at every horizon
+  - propriety: the reference must be known at the forecast date, so lag >= horizon (UKHSA: targets within 14 days, lag 14 days)
+  - once lag < horizon, the reference is itself a forecast; transform the forecast trajectory instead (needs linked samples, as level 5)
+- at horizon 1 with weekly data the two coincide (lag 1 week = latest week)
+- any smoothing (e.g. 7-day mean) applied to the reference and target alike, on forecasts and observations
+-->
+```
 
 ## 4. What weights?
 
@@ -604,7 +620,7 @@ Keywords:
 ```{r}
 #| label: classify
 
-tolerance <- 0.1
+tolerance <- 0.2
 direction_levels <- c("down", "stable", "up")
 
 classify_direction <- function(value, reference, tolerance) {
@@ -657,7 +673,7 @@ unique(
 <!--
 Keywords:
 - RPS: cumulative predicted vs cumulative outcome; "stable" penalised less than "down" for an observed "up"
-- tolerance ±10% arbitrary; few outcomes stable; choose with volatility in mind
+- tolerance ±20%, as in UKHSA trend forecasts, winter 2024/25 (FluSight instead uses rate per 100k with horizon-specific thresholds); arbitrary, choose with volatility in mind; share of outcomes stable: `r round(100 * mean(unique(as.data.table(ordinal)[, c(forecast_unit[-1], "observed"), with = FALSE])$observed == "stable"))`%
 - level 4 removes the single threshold value
 -->
 ```
@@ -705,7 +721,7 @@ Keywords:
 - CRPS on relative change = CRPS on the value scale divided by the reference value; comparable across locations and target types
 - twCRPS <= CRPS: the weighted part of the same area (figure, panel C)
 - forecasts dropped (reference value <= 0): `r nrow(unique(samples[reference <= 0, ..forecast_unit]))`
-- band width 20%: arbitrary, as with the 10% tolerance in level 3; fix in advance
+- band width 20%: arbitrary, same as the tolerance in level 3; fix in advance
 -->
 ```
 
