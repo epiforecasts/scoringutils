@@ -215,6 +215,46 @@ Interpretation:
 - Each level of the ladder reads a different part of panel C.
   One point (levels 1-2), a few points (level 3), a weighted area (level 4), all of it (CRPS)
 
+<details>
+<summary>Existing use of thresholds</summary>
+
+Threshold targets in forecast hubs and surveillance, as of December 2026.
+Level refers to the ladder above.
+
+| Source | Target | Output type | Level | Evaluation |
+| --- | --- | --- | --- | --- |
+| FluSight (CDC), 2023/24 onward | `wk flu hosp rate change`: large decrease, decrease, stable, increase, large increase; horizons 0 to 3 | pmf | 3, relative | Ranked probability and Brier skill scores (multi-season preprint, 2024/25 to 2025/26); CDC season reports score the quantile target only (relative WIS) |
+| FluSight | `peak week inc flu hosp`: probability for each week of the season | pmf | 5 | Not found; not scored when two weeks tie for the highest count |
+| FluSight | `peak inc flu hosp` | quantile | season maximum, not a threshold | Not confirmed |
+| Flu and RSV Scenario Modeling Hubs (US) | `peak time hosp`: P(peak on or before week k) | cdf | 5 ("turned by week k") | Not found |
+| Flu and RSV Scenario Modeling Hubs (US) | `peak size hosp` | quantile | season maximum | Not found |
+| UKHSA, winter 2024/25 | trend: decrease / stable / increase (±20%) | pmf | 3, relative | RPS (`scoringutils::rps_ordinal()`) |
+| FluSight ILINet, about 2013 to 2020 | season onset; peak week; peak intensity | pmf over bins | onset: 1 and 5 (fixed threshold in time); peak week: 5 | Multibin log score (±1 week), shown to be improper (Bracher 2019) |
+| Dengue forecasting challenge, 2015 | peak week; peak incidence; season total | pmf over bins | 5 | Log score |
+| Moving epidemic method (MEM), European surveillance | epidemic threshold; four intensity levels; season start | surveillance rule, not a forecast target | 1, 3 and 5 | Not applicable |
+| US COVID-19 and RSV Forecast Hubs; RespiCast (ILI, ARI, COVID-19 admissions); RespiCompass | none | quantile, sample | none | WIS, absolute error |
+
+```{=html}
+<!--
+Keywords and facts:
+- FluSight rate change: reference = finalised rate in the week ending one week before the reference date; change on a rate scale (per 100k), category thresholds differ by horizon; "stable" if count change < 10 admissions (horizon 0: also < 0.3/100k); scored on finalised end-of-season data
+- FluSight rate change preprint: "Multi-season evaluation and analysis of categorical trend forecasts of influenza hospital admissions in the United States" (Sciety 10.64898/2026.08.31.26361843); category framework: medRxiv 10.1101/2025.04.11.25324947
+- scenario hubs: peak time already in the cumulative form, P(peak by week k); same as level 5
+- UKHSA (github.com/jcken95/sub-ensemble-evaluation, evaluation/post-season-evaluation/data_prep/03-score_ordinal.R; manuscript "Evaluation of short-term multi-target respiratory forecasts over winter 2024-25 in England using sub-ensemble contribution analyses"):
+  - observed trend: 7-day right rolling mean on the target date vs 7-day rolling mean 14 days earlier; relative change > 20% increase, < -20% decrease, else stable; equal values stable (handles zeros)
+  - reference moves with the target date (t - 14), not fixed at the forecast date; targets within 14 days of prediction start, so the reference is on or before the forecast date (if data timely)
+  - model probabilities p_increase / p_stable / p_decrease come from upstream model output (not in the public repo); unknown if the same smoothing and lag are applied to forecasts (propriety condition: same transform both sides)
+  - ensembles: mean or median of member probabilities, renormalised to sum to 1
+- RespiCast: quantile and median only, so a threshold target needs CDF interpolation between quantiles; no trajectories, so no level 5
+- MEM (Vega et al. 2013; 2015): epidemic threshold = upper limit of one-sided 95% CI of the highest pre-epidemic weekly rates in past seasons; intensity thresholds from percentiles (40, 90, 97.5) of epidemic peaks; five levels: baseline, low, medium, high, very high; R package `mem`
+  - thresholds set from past seasons, so fixed before the forecast: meets the propriety condition
+  - TODO: confirm which season-start rule ECDC/ERVISS uses (MEM threshold or test positivity)
+- TODO verify (from memory): FluSight ILINet onset rule (first of 3 consecutive weeks at or above baseline = mean ILI% in non-influenza weeks + 2 SD); switch to single-bin log score 2019/20; dengue challenge targets and score (Johansson et al. 2019)
+-->
+```
+
+</details>
+
 # Implementation choices
 
 ## 1. Where to start?
@@ -731,6 +771,11 @@ From the directional vignette and issue draft:
 - Graf E et al. (1999). Statistics in Medicine 18:2529-2545.
 - Pesaran MH, Timmermann A (1992). JBES 10(4):561-565.
 - Diebold FX, Rudebusch GD (1989). Journal of Business 62(3):369-391.
+- Vega T, Lozano JE, Meerhoff T et al. (2013). Influenza surveillance in Europe: establishing epidemic thresholds by the moving epidemic method. Influenza Other Respir Viruses 7(4):546-558. doi:10.1111/j.1750-2659.2012.00422.x
+- Vega T et al. (2015). Influenza surveillance in Europe: comparing intensity levels calculated using the moving epidemic method. Influenza Other Respir Viruses. doi:10.1111/irv.12330
+- Bracher J (2019). On the multibin logarithmic score used in the FluSight competitions. PNAS (letter); extended note arXiv:1910.07084
+- FluSight forecast hub: github.com/cdcepi/FluSight-forecast-hub
+- RespiCast 2023/24 evaluation preprint: medRxiv 10.1101/2025.10.30.25339155
 TODO: verify page numbers marked from memory (Lerch, Graf, Gneiting and Ranjan)
 -->
 ```
