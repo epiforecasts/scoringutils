@@ -4,6 +4,10 @@
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
 
+## Bug fixes
+
+- Fixed `score()` for multivariate sample forecasts (`forecast_multivariate_sample`) pairing draws by row order rather than by `sample_id`. Predictions within each forecast unit are now ordered by `sample_id` before scoring, and `assert_forecast()` and `score()` now error if forecast units in the same multivariate group do not share the same set of `sample_id` values (#1284).
+
 ## Internal changes
 
 - Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).

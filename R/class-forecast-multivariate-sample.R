@@ -19,7 +19,9 @@
 #' - `predicted`: Column of type `numeric` with predicted values. Predicted
 #'    values represent random samples from the predictive distribution.
 #' - `sample_id`: Column of any type with unique identifiers
-#'    (unique within a single forecast) for each sample.
+#'    (unique within a single forecast) for each sample. Rows sharing the
+#'    same `sample_id` within a multivariate group form one joint draw, so
+#'    every forecast unit in a group must have the same set of `sample_id`s.
 #' - `mv_group_id`: Column of any type with unique identifiers
 #'    (unique within a single forecast) for each multivariate group. This column
 #'    is created automatically using the `forecast_unit` and the `joint_across`
@@ -90,12 +92,38 @@ assert_forecast.forecast_multivariate_sample <- function(
   assert_numeric(forecast$observed, .var.name = "observed")
   assert_numeric(forecast$predicted, .var.name = "predicted")
 
+  assert_mv_sample_consistency(forecast, get_forecast_unit(forecast))
+
+  assert_forecast_type(
+    forecast,
+    actual = "multivariate_sample",
+    desired = forecast_type
+  )
+  return(invisible(NULL))
+}
+
+
+#' Assert sample consistency across multivariate groups
+#'
+#' Verifies that within each `.mv_group_id`, every univariate forecast unit
+#' has the same number of samples and the same set of `sample_id` values.
+#'
+#' @param forecast A `data.table` (or forecast object) with `sample_id` and
+#'   `.mv_group_id` columns.
+#' @param forecast_unit Character vector naming the forecast unit columns.
+#' @importFrom cli cli_abort qty
+#' @importFrom data.table as.data.table uniqueN
+#' @return `NULL` invisibly.
+#' @keywords internal
+assert_mv_sample_consistency <- function(forecast, forecast_unit) {
+  dt <- as.data.table(forecast)
+
   # make sure that for every .mv_group_id, the number of samples per
   # forecast unit is the same
-  sample_lengths <- as.data.table(forecast)[, .(
+  sample_lengths <- dt[, .(
     .scoringutils_N = length(sample_id)
   ),
-  by = c(get_forecast_unit(forecast), ".mv_group_id")
+  by = c(forecast_unit, ".mv_group_id")
   ]
   group_variations <- sample_lengths[, .(
     .scoringutils_N = length(unique(.scoringutils_N))
@@ -113,11 +141,33 @@ assert_forecast.forecast_multivariate_sample <- function(
     # nolint end
   }
 
-  assert_forecast_type(
-    forecast,
-    actual = "multivariate_sample",
-    desired = forecast_type
-  )
+  # make sure all forecast units within a group share the same set of
+  # sample_ids; check_duplicates() already guarantees uniqueness per unit, so
+  # matching group-wide uniqueN(sample_id) against per-unit N verifies equality
+  expected_n <- sample_lengths[, .(
+    .scoringutils_N = .scoringutils_N[1]
+  ),
+  by = .mv_group_id
+  ]
+  group_unique_ids <- dt[, .(
+    .scoringutils_count = uniqueN(sample_id)
+  ),
+  by = .mv_group_id
+  ]
+  id_check <- expected_n[group_unique_ids, on = ".mv_group_id"]
+  if (any(id_check$.scoringutils_count != id_check$.scoringutils_N)) {
+    # nolint start: object_usage_linter
+    mismatched_groups <- id_check[
+      .scoringutils_count != .scoringutils_N, .mv_group_id
+    ]
+    cli_abort(
+      "Found the following {qty(length(mismatched_groups))} group{?s} with
+      inconsistent {.code sample_id} values across forecast units:
+      {.val {mismatched_groups}}"
+    )
+    # nolint end
+  }
+
   return(invisible(NULL))
 }
 
@@ -151,9 +201,14 @@ score.forecast_multivariate_sample <- function(forecast, metrics = get_metrics(f
   metrics <- prep$metrics
   forecast_unit <- prep$forecast_unit
 
+  # Re-check after na.omit() in prepare_forecast_for_scoring(), because
+  # dropping NA rows from only some units in a group can break alignment.
+  assert_mv_sample_consistency(forecast, forecast_unit)
+
   # transpose the forecasts that belong to the same forecast unit
+  # order by sample_id so draws sharing a sample_id are paired across units
   f_transposed <- forecast[, .(
-    predicted = list(predicted),
+    predicted = list(predicted[order(sample_id)]),
     observed = unique(observed),
     .scoringutils_N = length(sample_id)
   ),
