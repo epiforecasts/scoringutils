@@ -74,7 +74,9 @@ with the following columns:
 \item \code{predicted}: Column of type \code{numeric} with predicted values. Predicted
 values represent random samples from the predictive distribution.
 \item \code{sample_id}: Column of any type with unique identifiers
-(unique within a single forecast) for each sample.
+(unique within a single forecast) for each sample. Rows sharing the
+same \code{sample_id} within a multivariate group form one joint draw, so
+every forecast unit in a group must have the same set of \code{sample_id}s.
 \item \code{mv_group_id}: Column of any type with unique identifiers
 (unique within a single forecast) for each multivariate group. This column
 is created automatically using the \code{forecast_unit} and the \code{joint_across}

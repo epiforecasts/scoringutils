@@ -526,3 +526,100 @@ test_that("assert_forecast() accepts correct forecast_type for multivariate samp
     )
   )
 })
+
+test_that(
+  "score.forecast_multivariate_sample() pairs draws by sample_id",
+  {
+    forecast <- data.frame(
+      model = "m",
+      location = rep(c("A", "B"), each = 3),
+      sample_id = rep(1:3, times = 2),
+      observed = 10,
+      predicted = c(1, 10, 20, 1, 10, 20)
+    )
+    shuffled <- forecast[c(1, 2, 3, 6, 5, 4), ]
+
+    scores_ordered <- score(
+      as_forecast_multivariate_sample(forecast, joint_across = "location")
+    )
+    scores_shuffled <- score(
+      as_forecast_multivariate_sample(shuffled, joint_across = "location")
+    )
+    expect_equal(scores_shuffled, scores_ordered)
+
+    # Also verify non-integer sample_ids and interleaved rows across groups
+    forecast_char <- data.frame(
+      model = rep(c("m1", "m2"), each = 6),
+      location = rep(rep(c("A", "B"), each = 3), times = 2),
+      sample_id = rep(c("s2", "s10", "s1"), times = 4),
+      observed = 10,
+      predicted = c(1, 10, 20, 1, 10, 20, 2, 12, 22, 2, 12, 22)
+    )
+    interleaved <- forecast_char[c(1, 5, 2, 4, 3, 6, 9, 10, 7, 12, 8, 11), ]
+    expect_equal(
+      score(
+        as_forecast_multivariate_sample(interleaved, joint_across = "location")
+      ),
+      score(
+        as_forecast_multivariate_sample(forecast_char, joint_across = "location")
+      )
+    )
+  }
+)
+
+test_that(
+  "multivariate sample validation and scoring reject mismatched sample_ids",
+  {
+    # Same sample count within group, but different sample_ids
+    df_mismatch <- data.frame(
+      model = "m",
+      location = rep(c("A", "B"), each = 3),
+      sample_id = c(1, 2, 3, 1, 2, 4),
+      observed = 10,
+      predicted = c(1, 10, 20, 1, 10, 20)
+    )
+    expect_error(
+      as_forecast_multivariate_sample(df_mismatch, joint_across = "location"),
+      "inconsistent `sample_id` values"
+    )
+
+    # Subsetting out different sample_ids per unit leaves equal length but
+    # mismatched sample_ids
+    fc <- as_forecast_multivariate_sample(
+      data.frame(
+        model = "m",
+        location = rep(c("A", "B"), each = 3),
+        sample_id = rep(1:3, times = 2),
+        observed = 10,
+        predicted = c(1, 10, 20, 1, 10, 20)
+      ),
+      joint_across = "location"
+    )
+    expect_warning(
+      bad_subset <- fc[-c(2, 6), ],
+      "inconsistent `sample_id` values"
+    )
+    expect_error(
+      score(bad_subset),
+      "inconsistent `sample_id` values"
+    )
+
+    # NA values removed during scoring can also create mismatched sample_ids
+    fc_na <- suppressWarnings(suppressMessages(
+      as_forecast_multivariate_sample(
+        data.frame(
+          model = "m",
+          location = rep(c("A", "B"), each = 3),
+          sample_id = rep(1:3, times = 2),
+          observed = 10,
+          predicted = c(1, NA, 20, 1, 10, NA)
+        ),
+        joint_across = "location"
+      )
+    ))
+    expect_error(
+      score(fc_na),
+      "inconsistent `sample_id` values"
+    )
+  }
+)
