@@ -22,6 +22,44 @@ test_that("plot_discrimination() works with faceting by model", {
   expect_s3_class(p, "ggplot")
 })
 
+expect_histogram_proportions <- function(plot) {
+  layer_data <- ggplot2::ggplot_build(plot)$data[[1]]
+  panel_groups <- unique(layer_data[c("PANEL", "group")])
+
+  for (i in seq_len(nrow(panel_groups))) {
+    in_panel_group <- layer_data$PANEL == panel_groups$PANEL[i] &
+      layer_data$group == panel_groups$group[i]
+    counts <- layer_data$count[in_panel_group]
+    testthat::expect_equal(layer_data$y[in_panel_group], counts / sum(counts))
+    testthat::expect_equal(sum(layer_data$y[in_panel_group]), 1)
+  }
+
+  invisible(layer_data)
+}
+
+test_that("plot_discrimination() histogram bars are proportions without facets", {
+  p <- plot_discrimination(forecast_binary, bins = 10)
+  layer_data <- expect_histogram_proportions(p)
+
+  expect_equal(sort(unique(layer_data$PANEL)), factor(1))
+  expect_gte(length(unique(layer_data$group)), 2)
+})
+
+test_that("plot_discrimination() histogram bars are proportions within each facet", {
+  p <- plot_discrimination(forecast_binary, bins = 10) +
+    facet_wrap(~model)
+  layer_data <- expect_histogram_proportions(p)
+
+  expect_gt(length(unique(layer_data$PANEL)), 1)
+  expect_gte(length(unique(layer_data$group)), 2)
+})
+
+test_that("plot_discrimination() facet_grid bars are proportions within each panel", {
+  p <- plot_discrimination(forecast_binary, bins = 10) +
+    facet_grid(~model)
+  expect_histogram_proportions(p)
+})
+
 test_that("plot_discrimination() errors for non-forecast input", {
   df <- data.frame(
     observed = factor(c("0", "0", "1", "1"), levels = c("0", "1")),

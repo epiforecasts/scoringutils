@@ -4,6 +4,10 @@
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
 
+## Bug fixes
+
+- Fixed `plot_discrimination()` normalising histogram bar heights over the whole data set when the plot is faceted. Bars in each panel now show proportions within that panel, so panels can be compared (#1264).
+
 ## Internal changes
 
 - Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
