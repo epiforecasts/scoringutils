@@ -17,7 +17,6 @@
 #'   probabilities, coloured by observed outcome level.
 #' @importFrom ggplot2 ggplot aes geom_density geom_histogram
 #'   after_stat labs .data
-#' @importFrom stats ave
 #' @export
 #' @examples
 #' library(ggplot2)
@@ -47,15 +46,14 @@ plot_discrimination <- function(forecast, type = c("histogram", "density"),
       geom_density(alpha = 0.5, ...) + # nolint: object_usage_linter.
       labs(y = "Density")
   } else {
-    # `count` and `group` are columns created by `stat_bin()` at plot-build
+    # `density` and `width` are columns created by `stat_bin()` at plot-build
     # time and referenced via `after_stat()`. `object_usage_linter` cannot see
     # these (or the conditionally used geoms) statically, so it is disabled for
-    # this block.
+    # this block. `density * width` is the within-group proportion and is
+    # computed separately in each facet panel.
     plot <- plot +
       geom_histogram( # nolint: object_usage_linter.
-        aes(y = after_stat( # nolint: object_usage_linter.
-          ave(count, group, FUN = function(x) x / sum(x)) # nolint: object_usage_linter.
-        )),
+        aes(y = after_stat(density * width)), # nolint: object_usage_linter.
         position = "identity", alpha = 0.5, ...
       ) +
       labs(y = "Proportion")
