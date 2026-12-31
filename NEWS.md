@@ -4,6 +4,10 @@
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
 
+## Bug fixes
+
+- Fixed `logs_categorical()` (and therefore `score()` for nominal forecasts) returning the log score of the wrong category when the factor levels of `observed` and `predicted_label` were the same set in a different order. The observed outcome is now matched to the predicted probabilities by label (#1259, #1277).
+
 ## Internal changes
 
 - Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
