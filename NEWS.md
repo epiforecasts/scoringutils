@@ -1,11 +1,16 @@
 # scoringutils (development version)
 
+## Breaking changes
+
+- scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
+
 ## Package updates
 
 - `score()` is now considerably faster for quantile-based forecasts (about five times faster for 120,000 forecasts with 23 quantile levels each). The inputs to the metrics are now created with a single sort if all forecasts have the same quantile levels, the internal reshaping into prediction intervals no longer uses `dcast()`, and `bias_quantile()` is vectorised over forecasts. Scores are unchanged (#1237, #1256).
 
 ## Internal changes
 
+- Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
 - Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
 - Fixed a test of `assert_input_interval()` that failed when the test suite was run more than once in the same R session, because the warning it checks for is only shown once per session (#718, #1247).
 
