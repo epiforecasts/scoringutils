@@ -1,5 +1,7 @@
 # scoringutils (development version)
 
+- `as_forecast_point()` gained a `quantile_level` argument when converting a `forecast_quantile` object, so that a quantile other than the median can be used as the point forecast, e.g. `as_forecast_point(data, quantile_level = 0.75)`. The default remains `0.5` (#880, #1243).
+
 ## Breaking changes
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
