@@ -79,6 +79,6 @@ URL: https://doi.org/10.48550/arXiv.2205.07090, https://epiforecasts.io/scoringu
 BugReports: https://github.com/epiforecasts/scoringutils/issues
 VignetteBuilder: knitr
 Depends:
-    R (>= 4.1)
+    R (>= 4.2)
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.0

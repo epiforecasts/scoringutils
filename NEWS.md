@@ -2,10 +2,12 @@
 
 ## Breaking changes
 
+- scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
 - `get_pairwise_comparisons()` and `add_relative_skill()` now error if any value of the chosen metric is negative. Previously, they only errored if the metric had both positive and negative values. If all values were negative (as can happen for the log score or the Dawid-Sebastiani score), relative skill was computed from ratios of negative scores, which ranked the better model as worse (#1262, #1278).
 
 ## Internal changes
 
+- Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
 - Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
 - Fixed a test of `assert_input_interval()` that failed when the test suite was run more than once in the same R session, because the warning it checks for is only shown once per session (#718, #1247).
 
