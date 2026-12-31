@@ -4,6 +4,10 @@
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
 
+## Documentation
+
+- Documented the formulas for `crps_sample()`, `logs_sample()` and `dss_sample()`, and corrected the description of the CRPS decomposition, which had over- and underprediction swapped. Added references for the decomposition (#329, #872, #1252).
+
 ## Internal changes
 
 - Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
