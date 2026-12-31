@@ -1,11 +1,16 @@
 # scoringutils (development version)
 
+## Breaking changes
+
+- scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
+
 ## Bug fixes
 
 - Fixed `score()` for multivariate forecasts silently scoring incomplete forecasts. Rows with `NA` values are removed before scoring, which could remove a part of a multivariate forecast (so that it was scored with fewer dimensions) or split it into several forecasts. Multivariate forecasts that are incomplete after rows with `NA` values have been removed (because a forecast is missing, or because samples are not available for all forecasts) are now removed entirely, with a warning (#1258, #1280).
 
 ## Internal changes
 
+- Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
 - Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
 - Fixed a test of `assert_input_interval()` that failed when the test suite was run more than once in the same R session, because the warning it checks for is only shown once per session (#718, #1247).
 
