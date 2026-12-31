@@ -1,5 +1,7 @@
 # scoringutils (development version)
 
+- Forecast validation (e.g. in `as_forecast_<type>()` and `assert_forecast()`) now reports how many rows contain `NA` values and how many `NA` values each affected column has, instead of the generic message "Some rows containing NA values may be removed" (#537, #1241).
+
 ## Breaking changes
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
