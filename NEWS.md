@@ -1,8 +1,18 @@
 # scoringutils (development version)
 
+## Breaking changes
+
+- scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
+
 ## Bug fixes
 
 - `get_pit_histogram()` now sorts user-supplied `breaks` and errors if they contain `NA`. Previously, unsorted breaks such as `breaks = c(0.5, 0.25)` produced mislabelled bins such as `[0.5,0.25)` and, for quantile-based forecasts and integer-valued sample-based forecasts, wrong (for quantiles even negative) densities. For quantile-based forecasts, breaks that are equal after rounding are now merged instead of producing infinite densities, and `num_bins = 1` (or breaks with no interior points) now returns a single bin `[0,1)` with density 1, matching the sample method, instead of an empty table (#1219, #1244).
+
+## Internal changes
+
+- Added tests for the `w` and `w_vs` arguments of `variogram_score_multivariate()` and the `w_vs` argument of `variogram_score_multivariate_point()` (#1125, #1245).
+- Removed the internal helpers `check_input_binary()` and `check_input_point()` (#939, #1242).
+- Fixed a test of `assert_input_interval()` that failed when the test suite was run more than once in the same R session, because the warning it checks for is only shown once per session (#718, #1247).
 
 # scoringutils 2.3.0
 
