@@ -1,5 +1,7 @@
 # scoringutils (development version)
 
+- The error for duplicate forecasts (raised by `as_forecast_<type>()` and `assert_forecast()`) now lists the first few duplicated forecast units, along with the number of rows involved for each, so the problem can be diagnosed without a separate call to `get_duplicate_forecasts()` (#1155, #1246).
+
 ## Breaking changes
 
 - scoringutils now requires R 4.2 or later. Current versions of ggplot2 depend on S7, which requires R 4.2 (#1286).
